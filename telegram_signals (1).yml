@@ -1,0 +1,52 @@
+name: Telegram Signal Bot (24/7)
+
+on:
+  schedule:
+    # Проверка рынка каждые 15 минут (бесплатно, без телефона)
+    - cron: '*/15 * * * *'
+  workflow_dispatch: # Кнопка ручного тестового запуска во вкладке Actions
+
+permissions:
+  contents: write
+
+concurrency:
+  group: telegram-signal-bot
+  cancel-in-progress: false
+
+jobs:
+  scan-and-send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install requests
+        run: pip install --quiet requests
+
+      - name: Run Signal Bot
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+          SYMBOLS: "XAUUSD,EURUSD,GBPUSD,BTCUSD"
+          TIMEFRAMES: "M15,H1,M5"
+          MAX_SIGNALS_PER_DAY: "5"
+          MIN_SCORE: "68"
+          MIN_STRATS: "8"
+          TZ_OFFSET_HOURS: "5"
+        run: python3 telegram_signal_bot.py
+
+      - name: Save bot state (daily counter & active ideas)
+        run: |
+          if [ -f bot_state.json ]; then
+            git config user.name "signal-bot"
+            git config user.email "signal-bot@users.noreply.github.com"
+            git add bot_state.json
+            git diff --cached --quiet || (git commit -m "chore: update telegram bot state" && git push)
+          fi
